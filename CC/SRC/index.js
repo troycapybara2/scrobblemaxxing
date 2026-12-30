@@ -16,7 +16,7 @@ const TOOLS = [
       type: "object",
       properties: {
         since_uts: { type: "integer", description: "Only scrobbles after this Unix timestamp (seconds)." },
-        limit: { type: "integer", minimum: 1, maximum: 2000, description: "Max scrobbles to return (default 200, max 2000)." },
+        limit: { type: "integer", minimum: 1, maximum: 9000, description: "Max scrobbles to return (default 200, max 9000)." },
       },
       additionalProperties: false,
     },
@@ -62,22 +62,22 @@ function splitTracks(list) {
 }
 
 async function recentScrobbles(env, args) {
-  const limit = Math.min(Math.max(parseInt(args.limit ?? 200, 10) || 200, 1), 2000);
+  const limit = Math.min(Math.max(parseInt(args.limit ?? 200, 10) || 200, 1), 9000);
   const since = args.since_uts ? Math.floor(Number(args.since_uts)) + 1 : undefined;
-  let page = 1, pages = 1, total = 0, now = null;
-  const out = [];
-  while (out.length < limit && page <= pages && page <= 10) {
-    const j = await lastfm(env, { method: "user.getrecenttracks", limit: 200, page, from: since });
-    const rt = j.recenttracks || {};
-    pages = Number(rt["@attr"]?.totalPages || 1);
-    total = Number(rt["@attr"]?.total || 0);
-    const s = splitTracks(rt.track);
-    if (page === 1) now = s.now;
-    out.push(...s.done);
-    page++;
-  }
+  const get = (page) => lastfm(env, { method: "user.getrecenttracks", limit: 200, page, from: since });
+  // Page 1 tells us how many pages exist; the rest are fetched in parallel.
+  // Capped at 45 pages (9,000 scrobbles) to stay under the free plan's 50 subrequests per call.
+  const first = await get(1);
+  const rt = first.recenttracks || {};
+  const total = Number(rt["@attr"]?.total || 0);
+  const pages = Math.min(Number(rt["@attr"]?.totalPages || 1), Math.ceil(limit / 200), 45);
+  const s1 = splitTracks(rt.track);
+  const rest = [];
+  for (let p = 2; p <= pages; p++) rest.push(get(p));
+  const out = [...s1.done];
+  for (const j of await Promise.all(rest)) out.push(...splitTracks(j.recenttracks?.track).done);
   const scrobbles = out.slice(0, limit);
-  return { now_playing: now, total_matching: total, returned: scrobbles.length, truncated: total > scrobbles.length, scrobbles };
+  return { now_playing: s1.now, total_matching: total, returned: scrobbles.length, truncated: total > scrobbles.length, scrobbles };
 }
 
 async function nowPlaying(env) {
