@@ -494,7 +494,7 @@ document.addEventListener("keydown",e=>{if(state.view!=="deck"||e.target.closest
 const LIVE={state:"off",n:0,now:null,last:null,at:null,trunc:false,msg:"",touched:0};
 const BASE={}; picks.forEach(p=>BASE[p.id]={a:p.artistPlays,b:p.albumPlays,s:p.status});
 const RYM_BASE=DATA.rym.map(r=>({st:r.st,ap:r.ap,arp:r.arp}));
-const LIVE_INPUT={since_uts:DATA.baseUts,limit:2000};
+const LIVE_INPUT={since_uts:DATA.baseUts,limit:9000};
 let MCP=null;
 function nrm(s){
   s=String(s||"").normalize("NFKD").replace(/[^\x00-\x7f]/g,"").toLowerCase().replace(/&/g,"and");
